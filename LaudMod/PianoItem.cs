@@ -432,4 +432,137 @@ namespace LaudMod
             brazoArriba.localRotation = Quaternion.FromToRotation(dirArriba0, deseadoArriba) * rotArriba0;
         }
     }
+    // La citara (dan tranh): como el piano, se toca dejandola apoyada (en una mesa, una caja o el suelo).
+    // La miras y pulsas R para tocar; R otra vez o alejarte para dejarla. En la mano no se toca.
+    [DefaultExecutionOrder(1000)]
+    public class CitaraItem : InstrumentoItem
+    {
+        public override Instrumento Datos { get { return LaudPlugin.Citara; } }
+        public bool Tocando { get { return tocando; } }
+        public bool EnLaMano { get { return held != null; } }
+
+        // En la mano no se fuerza ninguna postura: se lleva como cualquier objeto
+        public override void ExtraLateUpdate()
+        {
+        }
+
+        // En la mano, la tecla de usar hace lo normal del juego
+        protected override bool UsaTeclaUsar { get { return false; } }
+
+        public string TextoAyuda;
+        public override void UpdateLookText()
+        {
+            base.UpdateLookText();
+            if (sold && held == null && !string.IsNullOrEmpty(TextoAyuda))
+            {
+                lookText = TextoAyuda;
+            }
+        }
+
+        public void TocarColocado(bool activo)
+        {
+            if (activo != tocando)
+            {
+                Debug.Log("CITARA: modo tocar " + (activo ? "activado" : "desactivado"));
+            }
+            tocando = activo;
+            LeerTeclas(activo);
+        }
+    }
+
+    // Lo que hace que la citara se toque apoyada: mirar + R, alejarse para dejarla y no poder andar mientras tocas
+    [DefaultExecutionOrder(1000)]
+    public class CitaraColocada : MonoBehaviour
+    {
+        private const float distanciaMirar = 3f;
+        private const float distanciaSalir = 4f;
+
+        private static System.Type tipoJugador;
+        private static Object jugador;
+        private static FieldInfo campoMover;
+        private static bool buscadoCampo;
+        private bool bloqueando;
+        private CitaraItem citara;
+
+        private void LateUpdate()
+        {
+            if (citara == null) citara = GetComponent<CitaraItem>();
+            if (citara == null) return;
+            bool enMano = citara.EnLaMano;
+            bool quiere = citara.Tocando;
+            Camera cam = Camera.main;
+            if (enMano || !citara.sold || cam == null)
+            {
+                quiere = false;
+            }
+            else
+            {
+                if (LaudPlugin.PianoTeclaTocar != null && Input.GetKeyDown(LaudPlugin.PianoTeclaTocar.Value))
+                {
+                    quiere = quiere ? false : LoMiro(cam);
+                }
+                if (quiere && Vector3.Distance(cam.transform.position, transform.position) > distanciaSalir)
+                {
+                    quiere = false;
+                }
+            }
+            citara.TocarColocado(quiere);
+            BloquearJugador(citara.Tocando);
+            ActualizarTexto(enMano, citara.Tocando);
+        }
+
+        private bool LoMiro(Camera cam)
+        {
+            Ray rayo = new Ray(cam.transform.position, cam.transform.forward);
+            foreach (RaycastHit g in Physics.RaycastAll(rayo, distanciaMirar, ~0, QueryTriggerInteraction.Collide))
+            {
+                if (g.collider.transform.IsChildOf(transform)) return true;
+            }
+            return false;
+        }
+
+        private void BloquearJugador(bool bloquear)
+        {
+            if (bloquear == bloqueando) return;
+            if (!buscadoCampo)
+            {
+                buscadoCampo = true;
+                foreach (Assembly ensamblado in System.AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    tipoJugador = ensamblado.GetType("OVRPlayerController");
+                    if (tipoJugador != null) break;
+                }
+                if (tipoJugador != null)
+                {
+                    campoMover = tipoJugador.GetField("EnableLinearMovement", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                }
+            }
+            if (jugador == null && tipoJugador != null) jugador = FindObjectOfType(tipoJugador);
+            if (campoMover != null && jugador != null)
+            {
+                campoMover.SetValue(jugador, !bloquear);
+            }
+            bloqueando = bloquear;
+        }
+
+        private void OnDisable()
+        {
+            BloquearJugador(false);
+        }
+
+        private void ActualizarTexto(bool enMano, bool tocando)
+        {
+            if (enMano || !citara.sold)
+            {
+                citara.TextoAyuda = null;
+                return;
+            }
+            string tocar = LaudPlugin.PianoTeclaTocar != null ? LaudPlugin.PianoTeclaTocar.Value.ToString() : "R";
+            citara.TextoAyuda = "(" + tocar + (tocando ? ") stop playing" : ") play");
+            if (citara.lookText != citara.TextoAyuda)
+            {
+                citara.UpdateLookText();
+            }
+        }
+    }
 }

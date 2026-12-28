@@ -11,11 +11,11 @@ using UnityEngine.SceneManagement;
 
 namespace LaudMod
 {
-    [BepInPlugin("com.vikingdmike.musicmod", "MusicMod", "1.3.0")]
+    [BepInPlugin("com.vikingdmike.musicmod", "MusicMod", "1.4.0")]
     public class LaudPlugin : BaseUnityPlugin
     {
         // Los tres instrumentos del mod
-        public static Instrumento Laud, Flauta, Nacaires, Zanfona, Piano, Kalimba, Violin, Shamisen;
+        public static Instrumento Laud, Flauta, Nacaires, Zanfona, Piano, Kalimba, Violin, Shamisen, Chelo, Trompeta, Tambor, Darbuka, Citara;
         public static Instrumento[] Todos = new Instrumento[0];
 
         // Piano: tecla para abrir/cerrar la tapa que miras y angulos de apertura
@@ -177,7 +177,7 @@ namespace LaudMod
                 DefTocar = new[] { 0.3f, -0.2f, -0.1f, 10f, 160f, 15f },
                 DefMano = new[] { 0.5f, -0.2f, 0f, 180f, 0f },
                 DefEscena = "island 25 (chronos)", DefRaiz = "island 25 (chronos) scenery",
-                DefTienda = new[] { 545.192f, 8.40f, 451.623f, 45f, 4f },
+                DefTienda = new[] { 545.192f, 8.355f, 451.623f, 45f, 4f },
                 DefColgado = new[] { 0f, -0.28f, -0.1f, 90f, 270f, 90f }
             };
 
@@ -199,7 +199,109 @@ namespace LaudMod
                 DefColgado = new[] { 0f, -0.3f, -0.08f, 0f, 180f, 0f }
             };
 
-            Todos = new[] { Laud, Flauta, Nacaires, Zanfona, Piano, Kalimba, Violin, Shamisen };
+            // El violonchelo: como el violin (nota mantenida y el arco va y viene), pero mas grave.
+            // Sonidos: University of Iowa Electronic Music Studios (MIS), cello con arco. Escala de Sol mayor.
+            // Tienda: Firefly Grotto (Aestrin), de pie junto al puesto (colocado en el juego)
+            Chelo = new Instrumento
+            {
+                Clave = "violonchelo", NombrePrefab = "violonchelo", NombreObjeto = "cello", Prefijo = "Cello - ",
+                Indice = 20399, Precio = 3500, Masa = 4f, AlturaMueble = 0.1f, Sostenido = true,
+                Sonidos = new[] { "violonchelo_nota01_sol", "violonchelo_nota02_la", "violonchelo_nota03_si", "violonchelo_nota04_do",
+                                  "violonchelo_nota05_re", "violonchelo_nota06_mi", "violonchelo_nota07_fa_sost", "violonchelo_nota08_sol",
+                                  "violonchelo_nota09_la", "violonchelo_nota10_si" },
+                // Con Mayus suenan grabaciones reales una octava mas arriba (no la normal acelerada). Sin octava grave.
+                SonidosAltos = new[] { "violonchelo_alta01_sol", "violonchelo_alta02_la", "violonchelo_alta03_si", "violonchelo_alta04_do",
+                                       "violonchelo_alta05_re", "violonchelo_alta06_mi", "violonchelo_alta07_fa_sost", "violonchelo_alta08_sol",
+                                       "violonchelo_alta09_la", "violonchelo_alta10_si" },
+                SinOctavaGrave = true,
+                NombresNotas = new[] { "LowG", "LowA", "LowB", "C", "D", "E", "FSharp", "G", "A", "B" },
+                TeclasDefecto = new[] { KeyCode.Alpha6, KeyCode.Alpha7, KeyCode.Alpha8, KeyCode.Alpha9, KeyCode.Alpha0,
+                                        KeyCode.Y, KeyCode.U, KeyCode.I, KeyCode.O, KeyCode.P },
+                DefTocar = new[] { 0.5f, -0.7f, -0.2f, 70f, 15f, 0f },
+                DefMano = new[] { 0.6f, -0.6f, 90f, 90f, 90f },
+                DefEscena = "island 33 M (cave)", DefRaiz = "scenery",
+                DefTienda = new[] { -106.97f, 2.13f, -1040.84f, 15f, 82f },
+                DefColgado = new[] { 0f, -0.8f, -0.15f, 90f, 270f, 90f }
+            };
+
+            // La trompeta natural (sin pistones): solo sus notas naturales, en Do. Cada nota empieza con su golpe
+            // de aire y luego se mantiene. Sonidos: University of Iowa Electronic Music Studios (MIS), trompeta sin vibrato.
+            // Tienda: provisional, junto al chelo en Firefly Grotto (se coloca en el juego)
+            Trompeta = new Instrumento
+            {
+                Clave = "trompeta", NombrePrefab = "trompeta", NombreObjeto = "natural trumpet", Prefijo = "Trumpet - ",
+                Indice = 20400, Precio = 2400, Masa = 1.2f, AlturaMueble = 0.07f, Sostenido = true,
+                Sonidos = new[] { "trompeta_nota01_sol", "trompeta_nota02_do", "trompeta_nota03_mi", "trompeta_nota04_sol",
+                                  "trompeta_nota05_do", "trompeta_nota06_re", "trompeta_nota07_mi", "trompeta_nota08_fa",
+                                  "trompeta_nota09_sol", "trompeta_nota10_la" },
+                SinOctava = true, SinDeslizar = true, InicioBucle = 0.85f, LargoBucle = 2.4f,
+                NombresNotas = new[] { "LowG", "LowC", "LowE", "G", "C", "D", "E", "F", "HighG", "HighA" },
+                TeclasDefecto = new[] { KeyCode.Alpha6, KeyCode.Alpha7, KeyCode.Alpha8, KeyCode.Alpha9, KeyCode.Alpha0,
+                                        KeyCode.Y, KeyCode.U, KeyCode.I, KeyCode.O, KeyCode.P },
+                DefTocar = new[] { 0.3f, -0.1f, 0f, 0f, 90f, 0f },
+                DefMano = new[] { 0.45f, -0.3f, 0f, 90f, 0f },
+                DefEscena = "island 41 (mirage mountain)", DefRaiz = "island 41 scenery",
+                DefTienda = new[] { 37.598f, 28.3f, 26.734f, 101f, -80f },
+                DefColgado = new[] { -0.045f, -0.1f, -0.1f, 0f, 0f, 270f }
+            };
+
+            // El tambor de cuerdas (siglos XV-XVIII): centro, borde, aro, sin bordon y redoble; Mayus fuerte, Alt suave.
+            // Sonidos: VCSL (Versilian Community Sample Library, CC0), "Snare Drum, Rope Tension" afinado agudo.
+            // Tienda: provisional, junto al chelo en Firefly Grotto (se coloca en el juego)
+            Tambor = new Instrumento
+            {
+                Clave = "tambor", NombrePrefab = "tambor", NombreObjeto = "rope drum", Prefijo = "Drum - ",
+                Indice = 20401, Precio = 1800, Masa = 3f, AlturaMueble = 0.155f, Sostenido = false, Colgable = false,
+                // Un sonido por tecla (centro izq/dcha, borde izq/dcha, aro, sin bordon, redoble); el tambor usa por su nombre los de SonidosExtra
+                Sonidos = new[] { "tambor_centro_normal_b", "tambor_centro_normal_a", "tambor_borde_normal_b", "tambor_borde_normal_a",
+                                  "tambor_aro_b", "tambor_bum_normal_a", "tambor_centro_suave_a" },
+                SonidosExtra = new[] { "tambor_centro_suave_a", "tambor_centro_suave_b", "tambor_centro_normal_a", "tambor_centro_normal_b",
+                                       "tambor_centro_fuerte_a", "tambor_centro_fuerte_b", "tambor_borde_suave_a", "tambor_borde_suave_b",
+                                       "tambor_borde_normal_a", "tambor_borde_normal_b", "tambor_borde_fuerte_a", "tambor_borde_fuerte_b",
+                                       "tambor_bum_suave_a", "tambor_bum_suave_b", "tambor_bum_normal_a", "tambor_bum_normal_b",
+                                       "tambor_bum_fuerte_a", "tambor_bum_fuerte_b", "tambor_aro_a", "tambor_aro_b" },
+                NombresNotas = new[] { "CenterLeft", "CenterRight", "EdgeLeft", "EdgeRight", "RimLeft", "NoSnareRight", "Roll" },
+                TeclasDefecto = new[] { KeyCode.Alpha6, KeyCode.Alpha7, KeyCode.Alpha8, KeyCode.Alpha9, KeyCode.Alpha0, KeyCode.Y, KeyCode.U },
+                DefTocar = new[] { 0.45f, -0.5f, 0f, 0f, 0f, 0f },
+                DefMano = new[] { 0.5f, -0.45f, 0f, 0f, 0f },
+                DefEscena = "island 35 M (valley)", DefRaiz = "scenery",
+                DefTienda = new[] { 80.001f, 41.9f, -71.476f, 93f, 0f },
+                DefColgado = new[] { 0f, 0f, 0f, 0f, 0f, 0f }
+            };
+
+            Darbuka = new Instrumento
+            {
+                Clave = "darbuka", NombrePrefab = "darbuka", NombreObjeto = "darbuka", Prefijo = "Darbuka - ",
+                Indice = 20402, Precio = 1500, Masa = 1.5f, AlturaMueble = 0.15f, Sostenido = false, Colgable = false,
+                // Un sonido por tecla (dum, tek, ka, redoble); la darbuka usa por su nombre los de SonidosExtra
+                Sonidos = new[] { "darbuka_dum_fuerte_a", "darbuka_tek_fuerte_a", "darbuka_ka_fuerte_a", "darbuka_tek_suave_a" },
+                SonidosExtra = new[] { "darbuka_dum_suave_a", "darbuka_dum_suave_b", "darbuka_dum_fuerte_a", "darbuka_dum_fuerte_b", "darbuka_tek_suave_a", "darbuka_tek_suave_b", "darbuka_tek_fuerte_a", "darbuka_tek_fuerte_b", "darbuka_ka_suave_a", "darbuka_ka_suave_b", "darbuka_ka_fuerte_a", "darbuka_ka_fuerte_b" },
+                NombresNotas = new[] { "Dum", "Tek", "Ka", "Roll" },
+                TeclasDefecto = new[] { KeyCode.Alpha6, KeyCode.Alpha7, KeyCode.Alpha8, KeyCode.Alpha9 },
+                DefTocar = new[] { 0.45f, -0.5f, 0f, 0f, 0f, 0f },
+                DefMano = new[] { 0.5f, -0.45f, 0f, 0f, 0f },
+                DefEscena = "island 4 A Albacore Town", DefRaiz = "island 4 A (fish island) scenery",
+                DefTienda = new[] { 51.304f, 11.016f, -202.235f, 320f, 0f },
+                DefColgado = new[] { 0f, 0f, 0f, 0f, 0f, 0f }
+            };
+
+            // La citara (dan tranh) de Emerald: se toca apoyada, como el piano. Escala de cinco notas.
+            Citara = new Instrumento
+            {
+                Clave = "citara", NombrePrefab = "citara", NombreObjeto = "dan tranh zither", Prefijo = "Zither - ",
+                Indice = 20403, Precio = 3200, Masa = 4f, AlturaMueble = 0f, Sostenido = false, Colgable = false,
+                Sonidos = new[] { "citara_nota01_b2", "citara_nota02_cs3", "citara_nota03_ds3", "citara_nota04_fs3", "citara_nota05_gs3", "citara_nota06_b3", "citara_nota07_cs4", "citara_nota08_ds4", "citara_nota09_fs4", "citara_nota10_gs4" },
+                NombresNotas = new[] { "LowB", "LowCSharp", "LowDSharp", "LowFSharp", "LowGSharp", "B", "CSharp", "DSharp", "FSharp", "GSharp" },
+                TeclasDefecto = new[] { KeyCode.Alpha6, KeyCode.Alpha7, KeyCode.Alpha8, KeyCode.Alpha9, KeyCode.Alpha0,
+                                        KeyCode.Y, KeyCode.U, KeyCode.I, KeyCode.O, KeyCode.P },
+                DefTocar = new[] { 0.9f, -0.6f, 0f, 0f, 90f, 0f },
+                DefMano = new[] { 0.9f, -0.6f, 0f, 90f, 0f },
+                DefEscena = "island 37 (swamp)", DefRaiz = "island 37 E",
+                DefTienda = new[] { -70.1f, 1.97f, 8.5f, 152f, 0f },
+                DefColgado = new[] { 0f, 0f, 0f, 0f, 0f, 0f }
+            };
+
+            Todos = new[] { Laud, Flauta, Nacaires, Zanfona, Piano, Kalimba, Violin, Shamisen, Chelo, Trompeta, Tambor, Darbuka, Citara };
             foreach (Instrumento ins in Todos)
             {
                 ins.Atar(Config, interno);
@@ -370,6 +472,31 @@ namespace LaudMod
             return todoA1.Value ? 2 : ins.Precio;
         }
 
+
+        // Las cuerdas de la citara son muy finas: con brillo parpadean al mirarlas.
+        // Se les quita el brillo y se oscurecen un poco para que se vean tranquilas.
+        static readonly System.Collections.Generic.HashSet<Material> cuerdasHechas = new System.Collections.Generic.HashSet<Material>();
+        static void ApagarBrilloCuerdas(GameObject prefab)
+        {
+            foreach (Renderer r in prefab.GetComponentsInChildren<Renderer>(true))
+            {
+                foreach (Material m in r.sharedMaterials)
+                {
+                    if (m == null || !m.name.ToLower().StartsWith("cuerda") || cuerdasHechas.Contains(m)) continue;
+                    cuerdasHechas.Add(m);
+                    if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0f);
+                    if (m.HasProperty("_GlossMapScale")) m.SetFloat("_GlossMapScale", 0f);
+                    if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+                    if (m.HasProperty("_SpecularHighlights")) m.SetFloat("_SpecularHighlights", 0f);
+                    if (m.HasProperty("_GlossyReflections")) m.SetFloat("_GlossyReflections", 0f);
+                    m.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+                    m.EnableKeyword("_GLOSSYREFLECTIONS_OFF");
+                    if (m.HasProperty("_Color")) m.color = m.color * 0.7f;
+                    Debug.Log("CITARA: brillo de las cuerdas apagado (" + m.name + ")");
+                }
+            }
+        }
+
         // Pone un instrumento de tienda (sin vender) exactamente en su puesto, con su física,
         // por si al aparecer se ha hundido o desplazado
         private static void ColocarEnPuesto(InstrumentoItem item, Instrumento ins)
@@ -511,6 +638,17 @@ namespace LaudMod
                     }
                 }
                 Logger.LogInfo(ins.Clave + ": sonidos cargados " + encontrados + " de " + ins.Sonidos.Length);
+                if (ins.SonidosExtra != null)
+                {
+                    ins.ClipsExtra = new AudioClip[ins.SonidosExtra.Length];
+                    int extra = 0;
+                    for (int i = 0; i < ins.SonidosExtra.Length; i++)
+                    {
+                        ins.ClipsExtra[i] = paquete.LoadAsset<AudioClip>(ins.SonidosExtra[i]);
+                        if (ins.ClipsExtra[i] != null) extra++; else Logger.LogWarning("Falta el sonido '" + ins.SonidosExtra[i] + "'");
+                    }
+                    Logger.LogInfo(ins.Clave + ": sonidos extra cargados " + extra + " de " + ins.SonidosExtra.Length);
+                }
                 if (ins.SonidosSuaves != null)
                 {
                     ins.ClipsSuaves = new AudioClip[ins.SonidosSuaves.Length];
@@ -521,6 +659,17 @@ namespace LaudMod
                         if (ins.ClipsSuaves[i] != null) suaves++;
                     }
                     Logger.LogInfo(ins.Clave + ": sonidos suaves cargados " + suaves + " de " + ins.SonidosSuaves.Length);
+                }
+                if (ins.SonidosAltos != null)
+                {
+                    ins.ClipsAltos = new AudioClip[ins.SonidosAltos.Length];
+                    int altos = 0;
+                    for (int i = 0; i < ins.SonidosAltos.Length; i++)
+                    {
+                        ins.ClipsAltos[i] = paquete.LoadAsset<AudioClip>(ins.SonidosAltos[i]);
+                        if (ins.ClipsAltos[i] != null) altos++;
+                    }
+                    Logger.LogInfo(ins.Clave + ": sonidos agudos cargados " + altos + " de " + ins.SonidosAltos.Length);
                 }
                 if (ins.SonidoFondo != null)
                 {
@@ -592,6 +741,28 @@ namespace LaudMod
             {
                 item = prefab.AddComponent<ViolinItem>();
             }
+            else if (ins == Chelo)
+            {
+                item = prefab.AddComponent<CheloItem>();
+            }
+            else if (ins == Trompeta)
+            {
+                item = prefab.AddComponent<TrompetaItem>();
+            }
+            else if (ins == Tambor)
+            {
+                item = prefab.AddComponent<TamborItem>();
+            }
+            else if (ins == Citara)
+            {
+                item = prefab.AddComponent<CitaraItem>();
+                prefab.AddComponent<CitaraColocada>();
+                ApagarBrilloCuerdas(prefab);
+            }
+            else if (ins == Darbuka)
+            {
+                item = prefab.AddComponent<DarbukaItem>();
+            }
             else if (ins == Kalimba)
             {
                 item = prefab.AddComponent<KalimbaItem>();
@@ -617,6 +788,9 @@ namespace LaudMod
             item.category = TransactionCategory.toolsAndSupplies;
             item.inventoryScale = 1f;
             item.floaterHeight = 1.6f;
+            // El juego hace flotar un objeto si buoyancy / masa >= 1. Los instrumentos son de madera: flotan.
+            // El piano no (lleva un marco de hierro): se hunde, como uno de verdad.
+            if (ins != Piano) item.buoyancy = ins.Masa * 1.6f;
             item.allowPlacingItems = true;
             item.big = ins == Piano; // el piano es un mueble grande: se puede clavar al suelo con el martillo
             // sold se queda en falso: en una tienda el objeto empieza sin vender

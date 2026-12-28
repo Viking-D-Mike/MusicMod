@@ -138,10 +138,10 @@ namespace LaudMod
         // Octava: manteniendo la tecla de subir suena el doble de agudo; con la de bajar, la mitad
         protected float FactorOctava()
         {
-            if (Datos == LaudPlugin.Nacaires) return 1f;   // los tambores no cambian de octava
+            if (Datos == LaudPlugin.Nacaires || Datos.SinOctava) return 1f;   // los tambores y la trompeta no cambian de octava
             ConfigEntry<KeyCode> arriba = LaudPlugin.TeclaOctavaArriba, abajo = LaudPlugin.TeclaOctavaAbajo;
             if (arriba != null && arriba.Value != KeyCode.None && Input.GetKey(arriba.Value)) return 2f;
-            if (abajo != null && abajo.Value != KeyCode.None && Input.GetKey(abajo.Value)) return 0.5f;
+            if (abajo != null && abajo.Value != KeyCode.None && Input.GetKey(abajo.Value)) return Datos.SinOctavaGrave ? 1f : 0.5f;
             return 1f;
         }
 
@@ -315,6 +315,7 @@ namespace LaudMod
         private float deslizar = tiempoDeslizar;
         private float tonoInicio = 1f;
         private float octavaSonando = 1f;   // octava de la nota que suena (1 normal, 2 aguda, 0,5 grave)
+        private float tonoOctava = 1f;      // cuanto se acelera la grabacion (1 si hay grabacion aguda de verdad)
 
         public override Instrumento Datos { get { return LaudPlugin.Flauta; } }
 
@@ -405,17 +406,27 @@ namespace LaudMod
                 int anterior = notaSonando;
                 activa = FuenteLibre();
                 AudioSource nueva = fuentes[activa];
-                if (nueva.clip != d.Clips[notaActual] || !nueva.isPlaying)
+                // Octava aguda con grabacion propia (chelo): se usa tal cual, sin acelerar
+                AudioClip clipNota = d.Clips[notaActual];
+                float tono = octava;
+                if (octava == 2f && d.ClipsAltos != null && notaActual < d.ClipsAltos.Length && d.ClipsAltos[notaActual] != null)
+                {
+                    clipNota = d.ClipsAltos[notaActual];
+                    tono = 1f;
+                }
+                bool conPrincipio = d.LargoBucle > 0f;   // trompeta: cada nota empieza con su golpe de aire
+                if (nueva.clip != clipNota || !nueva.isPlaying || conPrincipio)
                 {
                     nueva.Stop();
-                    nueva.clip = d.Clips[notaActual];
-                    nueva.loop = true;
+                    nueva.clip = clipNota;
+                    nueva.loop = !conPrincipio;
+                    nueva.timeSamples = 0;
                     vols[activa] = 0f;
                     rampas[activa].objetivo = 0f;
                     nueva.Play();
                 }
 
-                if (anterior >= 0 && anterior < semitonos.Length && notaActual < semitonos.Length)
+                if (!d.SinDeslizar && anterior >= 0 && anterior < semitonos.Length && notaActual < semitonos.Length)
                 {
                     // Empieza un poco desplazada hacia la nota anterior (como mucho 1,5 semitonos,
                     // para que en los saltos grandes no suene un "silbido") y llega a la suya en 0,06 s
@@ -429,12 +440,29 @@ namespace LaudMod
                     deslizar = tiempoDeslizar;
                 }
                 octavaSonando = octava;
-                nueva.pitch = tonoInicio * octavaSonando;
+                tonoOctava = tono;
+                nueva.pitch = tonoInicio * tonoOctava;
                 notaSonando = notaActual;
             }
             if (!hayNota)
             {
                 notaSonando = -1;
+            }
+
+            // Principio + bucle (trompeta): al llegar al final del bucle vuelve a su inicio, sin repetir el principio
+            if (d.LargoBucle > 0f)
+            {
+                for (int i = 0; i < numFuentes; i++)
+                {
+                    AudioSource s = fuentes[i];
+                    if (s == null || s.clip == null || !s.isPlaying) continue;
+                    int hz = s.clip.frequency;
+                    int inicio = Mathf.RoundToInt(d.InicioBucle * hz);
+                    int largo = Mathf.RoundToInt(d.LargoBucle * hz);
+                    if (largo <= 0 || inicio + largo > s.clip.samples) continue;
+                    int t = s.timeSamples;
+                    if (t >= inicio + largo) s.timeSamples = t - largo;
+                }
             }
 
             // Deslizamiento de tono de la nota que entra
@@ -443,11 +471,11 @@ namespace LaudMod
                 deslizar += Time.deltaTime;
                 float t = Mathf.Clamp01(deslizar / tiempoDeslizar);
                 t = t * t * (3f - 2f * t);
-                fuentes[activa].pitch = Mathf.Lerp(tonoInicio, 1f, t) * octavaSonando;
+                fuentes[activa].pitch = Mathf.Lerp(tonoInicio, 1f, t) * tonoOctava;
             }
             else
             {
-                fuentes[activa].pitch = octavaSonando;
+                fuentes[activa].pitch = tonoOctava;
             }
 
             // Volumen de cada fuente
@@ -558,6 +586,300 @@ namespace LaudMod
             }
             arco.localPosition = arcoPos0 + arcoEje.normalized * (arcoSitio * arcoMedio);
         }
+    }
+
+    // El violonchelo: funciona igual que el violin (mismo arco que va y viene), solo cambian sus datos
+    [DefaultExecutionOrder(1000)]
+    public class CheloItem : ViolinItem
+    {
+        public override Instrumento Datos { get { return LaudPlugin.Chelo; } }
+    }
+
+    // El tambor de cuerdas: cada tecla es un sitio donde golpear con una baqueta fija (centro y borde con las dos manos,
+    // aro con la izquierda, sin bordon con la derecha) y el redoble (las dos). Mayus (subir octava) = fuerte; Alt = suave.
+    // Sin tocar, las baquetas se guardan en el portabaquetas del lateral (copias "_guardada" del modelo, ocultas).
+    [DefaultExecutionOrder(1000)]
+    public class TamborItem : InstrumentoItem
+    {
+        private const float golpesRedoble = 15f;   // golpes por segundo del redoble
+        private const float subidaRedoble = 1.5f;  // segundos hasta el redoble con toda su fuerza
+        private const float anguloGolpe = 22f;     // cuanto se levanta la baqueta en un golpe normal
+
+        private static readonly string[] nombres = { "baqueta_derecha", "baqueta_izquierda" };
+        // Teclas 1 a 6: sitio y baqueta (0 = derecha, 1 = izquierda). La tecla 7 es el redoble
+        private static readonly string[] sitios = { "centro", "centro", "borde", "borde", "aro", "bum" };
+        private static readonly int[] manos = { 1, 0, 1, 0, 1, 0 };
+        private readonly Transform[] palo = new Transform[2];
+        private readonly Vector3[] posTocar = new Vector3[2], posGuardada = new Vector3[2], eje = new Vector3[2];
+        private readonly Quaternion[] rotTocar = new Quaternion[2], rotGuardada = new Quaternion[2];
+        private readonly float[] alzado = new float[2];
+        private System.Collections.Generic.Dictionary<string, AudioClip> sonidos;
+        private bool buscadas;
+        private float mezclaPalos;
+        private float inicioRedoble = -1f, proximoRedoble;
+        private int mano;
+
+        public override Instrumento Datos { get { return LaudPlugin.Tambor; } }
+
+        private static Transform Buscar(Transform t, string n)
+        {
+            if (t.name == n) return t;
+            foreach (Transform h in t)
+            {
+                Transform r = Buscar(h, n);
+                if (r != null) return r;
+            }
+            return null;
+        }
+
+        // Direccion de la baqueta (del mango a la punta) en el espacio de su padre
+        private static Vector3 Direccion(Transform p)
+        {
+            MeshFilter mf = p.GetComponent<MeshFilter>();
+            Vector3 c = (mf != null && mf.sharedMesh != null) ? mf.sharedMesh.bounds.center : Vector3.left;
+            return (p.localRotation * Vector3.Scale(c, p.localScale)).normalized;
+        }
+
+        private void BuscarPalos()
+        {
+            buscadas = true;
+            for (int i = 0; i < 2; i++)
+            {
+                palo[i] = Buscar(transform, nombres[i]);
+                if (palo[i] == null) continue;
+                posTocar[i] = palo[i].localPosition;
+                rotTocar[i] = palo[i].localRotation;
+                posGuardada[i] = posTocar[i];
+                rotGuardada[i] = rotTocar[i];
+                Vector3 arriba = Vector3.up;
+                Transform g = Buscar(transform, nombres[i] + "_guardada");
+                if (g != null)
+                {
+                    Transform padre = palo[i].parent;
+                    posGuardada[i] = padre.InverseTransformPoint(g.position);
+                    rotGuardada[i] = Quaternion.Inverse(padre.rotation) * g.rotation;
+                    // La guardada esta de pie con la punta abajo: su mango apunta hacia arriba del tambor
+                    MeshFilter mf = g.GetComponent<MeshFilter>();
+                    if (mf != null && mf.sharedMesh != null)
+                    {
+                        arriba = -(rotGuardada[i] * Vector3.Scale(mf.sharedMesh.bounds.center, g.localScale)).normalized;
+                    }
+                    foreach (Renderer r in g.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+                    foreach (Collider c in g.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+                }
+                Vector3 e = Vector3.Cross(Direccion(palo[i]), arriba);
+                eje[i] = e.sqrMagnitude > 0.0001f ? e.normalized : Vector3.forward;
+            }
+            Debug.Log("TAMBOR: baquetas encontradas " + (palo[0] != null) + " / " + (palo[1] != null));
+        }
+
+        private AudioClip Sonido(string nombre)
+        {
+            if (sonidos == null)
+            {
+                sonidos = new System.Collections.Generic.Dictionary<string, AudioClip>();
+                Instrumento d = Datos;
+                if (d.SonidosExtra != null && d.ClipsExtra != null)
+                {
+                    for (int i = 0; i < d.SonidosExtra.Length && i < d.ClipsExtra.Length; i++)
+                    {
+                        if (d.ClipsExtra[i] != null) sonidos[d.SonidosExtra[i]] = d.ClipsExtra[i];
+                    }
+                }
+            }
+            AudioClip c;
+            return sonidos.TryGetValue(nombre, out c) ? c : null;
+        }
+
+        private void Sonar(AudioClip clip, float vol)
+        {
+            if (clip == null) return;
+            if (fuente == null) fuente = GetComponent<AudioSource>();
+            if (fuente == null) return;
+            fuente.PlayOneShot(clip, Datos.Volumen.Value * vol * Random.Range(0.92f, 1f));
+        }
+
+        private bool Pulsada(int i)
+        {
+            Instrumento d = Datos;
+            return i < d.Teclas.Length && d.Teclas[i] != null && Input.GetKeyDown(d.Teclas[i].Value);
+        }
+
+        private bool Mantenida(int i)
+        {
+            Instrumento d = Datos;
+            return i < d.Teclas.Length && d.Teclas[i] != null && Input.GetKey(d.Teclas[i].Value);
+        }
+
+        // "fuerte" con Mayus, "suave" con Alt, si no "normal"
+        private static string Fuerza()
+        {
+            ConfigEntry<KeyCode> arriba = LaudPlugin.TeclaOctavaArriba, abajo = LaudPlugin.TeclaOctavaAbajo;
+            if (arriba != null && arriba.Value != KeyCode.None && Input.GetKey(arriba.Value)) return "fuerte";
+            if (abajo != null && abajo.Value != KeyCode.None && Input.GetKey(abajo.Value)) return "suave";
+            return "normal";
+        }
+
+        // Un golpe con una baqueta (0 = derecha, 1 = izquierda); cada mano tiene su propia toma del sonido
+        private void Golpear(string sitio, string fuerza, float vol, int m)
+        {
+            string toma = m == 0 ? "_a" : "_b";
+            AudioClip c = sitio == "aro" ? Sonido("tambor_aro" + toma) : Sonido("tambor_" + sitio + "_" + fuerza + toma);
+            float v = vol;
+            if (sitio == "aro") v *= fuerza == "fuerte" ? 1.35f : (fuerza == "suave" ? 0.55f : 1f);
+            Sonar(c, v);
+            alzado[m] = Mathf.Max(alzado[m], fuerza == "fuerte" ? 1.5f : (fuerza == "suave" ? 0.55f : 1f));
+        }
+
+        protected override void LeerTeclas(bool activo)
+        {
+            if (!buscadas) BuscarPalos();
+            if (activo)
+            {
+                string fuerza = Fuerza();
+                for (int i = 0; i < sitios.Length; i++)
+                {
+                    if (Pulsada(i)) Golpear(sitios[i], fuerza, 1f, manos[i]);
+                }
+                // Redoble: mientras se mantiene, golpes muy seguidos en el centro alternando manos, que van creciendo
+                if (Mantenida(6))
+                {
+                    if (inicioRedoble < 0f) { inicioRedoble = Time.time; proximoRedoble = Time.time; }
+                    while (Time.time >= proximoRedoble)
+                    {
+                        float f = Mathf.Clamp01((Time.time - inicioRedoble) / subidaRedoble);
+                        int m = mano; mano = 1 - mano;
+                        Golpear("centro", fuerza, 0.75f + 0.25f * f, m);
+                        alzado[m] = 0.3f + 0.25f * f;
+                        proximoRedoble += 1f / golpesRedoble;
+                    }
+                }
+                else
+                {
+                    inicioRedoble = -1f;
+                }
+            }
+            else
+            {
+                inicioRedoble = -1f;
+            }
+
+            // Baquetas: en el parche mientras tocas, en el portabaquetas si no
+            mezclaPalos = Mathf.MoveTowards(mezclaPalos, activo ? 1f : 0f, Time.deltaTime * 4f);
+            float s = mezclaPalos * mezclaPalos * (3f - 2f * mezclaPalos);
+            for (int i = 0; i < 2; i++)
+            {
+                if (palo[i] == null) continue;
+                alzado[i] = Mathf.MoveTowards(alzado[i], 0f, Time.deltaTime * 7f);
+                Quaternion tocar = Quaternion.AngleAxis(alzado[i] * anguloGolpe, eje[i]) * rotTocar[i];
+                palo[i].localPosition = Vector3.Lerp(posGuardada[i], posTocar[i], s);
+                palo[i].localRotation = Quaternion.Slerp(rotGuardada[i], tocar, s);
+            }
+        }
+    }
+
+    // La darbuka: se toca con las manos. Cada tecla es un golpe (dum, tek, ka) y la ultima
+    // es el redoble (tek y ka alternados muy rapido). Mayus golpea mas fuerte y Alt mas suave
+    public class DarbukaItem : InstrumentoItem
+    {
+        private const float golpesRedoble = 14f;
+        private const float subidaRedoble = 1.2f;
+        private static readonly string[] golpes = { "dum", "tek", "ka" };
+        private System.Collections.Generic.Dictionary<string, AudioClip> sonidos;
+        private readonly bool[] toma = new bool[3];
+        private float inicioRedoble = -1f, proximoRedoble;
+        private bool mano;
+
+        public override Instrumento Datos { get { return LaudPlugin.Darbuka; } }
+
+        private AudioClip Sonido(string nombre)
+        {
+            if (sonidos == null)
+            {
+                sonidos = new System.Collections.Generic.Dictionary<string, AudioClip>();
+                Instrumento d = Datos;
+                if (d.SonidosExtra != null && d.ClipsExtra != null)
+                {
+                    for (int i = 0; i < d.SonidosExtra.Length && i < d.ClipsExtra.Length; i++)
+                    {
+                        if (d.ClipsExtra[i] != null) sonidos[d.SonidosExtra[i]] = d.ClipsExtra[i];
+                    }
+                }
+            }
+            AudioClip c;
+            return sonidos.TryGetValue(nombre, out c) ? c : null;
+        }
+
+        private bool Pulsada(int i)
+        {
+            Instrumento d = Datos;
+            return i < d.Teclas.Length && d.Teclas[i] != null && Input.GetKeyDown(d.Teclas[i].Value);
+        }
+
+        private bool Mantenida(int i)
+        {
+            Instrumento d = Datos;
+            return i < d.Teclas.Length && d.Teclas[i] != null && Input.GetKey(d.Teclas[i].Value);
+        }
+
+        // 2 = fuerte (Mayus), 0 = suave (Alt), 1 = normal
+        private static int Fuerza()
+        {
+            ConfigEntry<KeyCode> arriba = LaudPlugin.TeclaOctavaArriba, abajo = LaudPlugin.TeclaOctavaAbajo;
+            if (arriba != null && arriba.Value != KeyCode.None && Input.GetKey(arriba.Value)) return 2;
+            if (abajo != null && abajo.Value != KeyCode.None && Input.GetKey(abajo.Value)) return 0;
+            return 1;
+        }
+
+        // Golpe: "fuerte" usa la toma fuerte a tope, "normal" la toma fuerte mas bajita y "suave" la toma suave
+        private void Golpear(int g, int fuerza, float vol, bool tomaB)
+        {
+            string nombre = "darbuka_" + golpes[g] + (fuerza == 0 ? "_suave" : "_fuerte") + (tomaB ? "_b" : "_a");
+            AudioClip c = Sonido(nombre);
+            if (c == null) return;
+            if (fuente == null) fuente = GetComponent<AudioSource>();
+            if (fuente == null) return;
+            float v = vol * (fuerza == 1 ? 0.6f : 1f);
+            fuente.PlayOneShot(c, Datos.Volumen.Value * v * Random.Range(0.92f, 1f));
+        }
+
+        protected override void LeerTeclas(bool activo)
+        {
+            if (!activo) { inicioRedoble = -1f; return; }
+            int fuerza = Fuerza();
+            for (int i = 0; i < golpes.Length; i++)
+            {
+                if (Pulsada(i))
+                {
+                    Golpear(i, fuerza, 1f, toma[i]);
+                    toma[i] = !toma[i];
+                }
+            }
+            // Redoble: mientras se mantiene, tek y ka alternados, que van creciendo
+            if (Mantenida(3))
+            {
+                if (inicioRedoble < 0f) { inicioRedoble = Time.time; proximoRedoble = Time.time; }
+                while (Time.time >= proximoRedoble)
+                {
+                    float f = Mathf.Clamp01((Time.time - inicioRedoble) / subidaRedoble);
+                    Golpear(mano ? 2 : 1, fuerza, 0.7f + 0.3f * f, mano);
+                    mano = !mano;
+                    proximoRedoble += 1f / golpesRedoble;
+                }
+            }
+            else
+            {
+                inicioRedoble = -1f;
+            }
+        }
+    }
+
+    // La trompeta natural: como la flauta (suena mientras mantienes la tecla), pero cada nota empieza
+    // con su golpe de aire, no desliza entre notas y no cambia de octava
+    [DefaultExecutionOrder(1000)]
+    public class TrompetaItem : FlautaItem
+    {
+        public override Instrumento Datos { get { return LaudPlugin.Trompeta; } }
     }
 
     // La zanfona: las notas funcionan como la flauta (suenan mientras mantienes la tecla),

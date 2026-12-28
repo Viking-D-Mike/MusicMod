@@ -19,7 +19,14 @@ namespace LaudMod
         public bool Colgable = true;  // false = no se puede colgar en los ganchos (nacaires)
         public string[] Sonidos;      // nombres de los sonidos dentro del paquete, en orden de tecla
         public string[] SonidosSuaves; // version suave de cada nota (punteo flojo); null = no hay
+        public string[] SonidosAltos;  // grabaciones reales una octava mas aguda (para Mayus); null = se acelera la normal
+        public bool SinOctavaGrave;    // true = la tecla de bajar octava no hace nada (el chelo: ya es grave)
+        public bool SinOctava;         // true = ni Mayus ni Alt cambian de octava (la trompeta natural)
+        public bool SinDeslizar;       // true = la nota nueva entra en su tono, sin deslizar desde la anterior
+        public float InicioBucle;      // segundos: el principio de la nota suena una vez y el bucle empieza aqui
+        public float LargoBucle;       // segundos que dura el bucle (0 = se repite el sonido entero, como antes)
         public float[] Desvios;        // semitonos que se sube cada nota al sonar (las teclas negras del piano); null = ninguno
+        public string[] SonidosExtra;  // sonidos que el instrumento usa por su nombre (el tambor: fuerzas y tomas); null = ninguno
         public string SonidoFondo;    // sonido que suena de fondo mientras tocas (bordon de la zanfona); null = ninguno
         public string[] NombresNotas; // como aparecen en el .cfg
         public KeyCode[] TeclasDefecto;
@@ -45,6 +52,8 @@ namespace LaudMod
         public AudioClip[] Clips = new AudioClip[0];
         public AudioClip ClipFondo;
         public AudioClip[] ClipsSuaves = new AudioClip[0];
+        public AudioClip[] ClipsAltos = new AudioClip[0];
+        public AudioClip[] ClipsExtra = new AudioClip[0];
         public GameObject Prefab;
         public bool Registrado;
         public GameObject Puesto;
